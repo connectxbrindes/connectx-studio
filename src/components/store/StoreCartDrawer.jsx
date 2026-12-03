@@ -197,6 +197,12 @@ export default function StoreCartDrawer() {
       setError(`Seu código vale para: ${token.productNames.join(', ')}. Adicione o produto ou remova o código.`);
       return;
     }
+    // Brinde abaixo do pedido mínimo só vale na linha coberta pelo código.
+    const belowMin = items.find((it, i) => it.regularMinQty > it.quantity && i !== totals.giftIndex);
+    if (belowMin) {
+      setError(`${belowMin.productName.trim()}: pedido mínimo de ${belowMin.regularMinQty} unidades. Com o código do cartão, 1 unidade sai como brinde.`);
+      return;
+    }
     if (phone.replace(/\D/g, '').length < 10) {
       setError('Informe um celular com DDD para contato.');
       return;

@@ -133,6 +133,8 @@ export default function Step4Review() {
       modelId: model?.id,
       quantity,
       minOrderQty: product.minOrderQty || 1,
+      // Brinde da campanha: abaixo disto, só a linha coberta pelo código do cartão.
+      regularMinQty: product.regularMinQty || null,
       personalizationFee: fee,
       lineTotal,
       elements,

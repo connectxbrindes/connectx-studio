@@ -161,6 +161,11 @@ export default function StoreProduct() {
             {product.minOrderQty > 1 && (
               <p className="-mt-3 text-center text-xs text-text-secondary">Pedido mínimo: {product.minOrderQty} unidades</p>
             )}
+            {product.regularMinQty > 1 && (
+              <p className="-mt-3 text-center text-xs text-text-secondary">
+                Com o código do cartão, retire 1 unidade de brinde. Sem código, pedido mínimo de {product.regularMinQty} unidades.
+              </p>
+            )}
 
             <ul className="grid grid-cols-1 gap-3 rounded-2xl border border-border p-4 text-sm text-brand-dark sm:grid-cols-2">
               {[

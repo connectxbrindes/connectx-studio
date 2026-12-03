@@ -21,7 +21,7 @@ export async function fetchCatalog({ store = false } = {}) {
     return mockProducts;
   }
 
-  const [{ data, error }, allBrandModels] = await Promise.all([
+  const [{ data, error }, allBrandModels, giftIds] = await Promise.all([
     supabase
       .from('products')
       .select(`
@@ -54,6 +54,12 @@ export async function fetchCatalog({ store = false } = {}) {
       .order('sort_order', { ascending: true })
       .order('name', { ascending: true }),
     fetchAllBrandModels(),
+    // Loja: produtos brinde de lotes ativos — o brinde (1 un. com o código do
+    // cartão) sai sem pedido mínimo.
+    store
+      ? supabase.rpc('campaign_product_ids').then(({ data: rows }) =>
+          new Set((rows || []).map((row) => (typeof row === 'string' ? row : row.campaign_product_ids))))
+      : Promise.resolve(new Set()),
   ]);
 
   if (error) {
@@ -95,6 +101,12 @@ export async function fetchCatalog({ store = false } = {}) {
         }))
       : null;
 
+    // Loja virtual tem pedido mínimo próprio; sem ele, vale o do cadastro.
+    const minQty = store && p.store_min_qty > 0 ? p.store_min_qty : p.min_order_qty > 0 ? p.min_order_qty : 1;
+    // Brinde da campanha na loja: libera a partir de 1 (o carrinho e o servidor
+    // só aceitam abaixo do mínimo na linha coberta pelo código do cartão).
+    const isGift = store && giftIds.has(p.id) && minQty > 1;
+
     return {
       id: p.id,
       name: p.name,
@@ -103,8 +115,8 @@ export async function fetchCatalog({ store = false } = {}) {
       price: Number(p.base_price),
       // Loja virtual: preço final por unidade (já com personalização).
       storePrice: p.store_price != null ? Number(p.store_price) : null,
-      // Loja virtual tem pedido mínimo próprio; sem ele, vale o do cadastro.
-      minOrderQty: (store && p.store_min_qty > 0 ? p.store_min_qty : p.min_order_qty > 0 ? p.min_order_qty : 1),
+      minOrderQty: isGift ? 1 : minQty,
+      regularMinQty: isGift ? minQty : null,
       isStoreCatalog: store,
       // Sem capa cadastrada: usa a foto da primeira cor que tiver imagem.
       image: p.cover_image_url || sortedColors.find((c) => c.image_url)?.image_url || null,
