@@ -878,22 +878,34 @@ export async function buildOrderAssets(item, client) {
   try {
     // Na loja virtual o cliente ainda não está logado enquanto personaliza,
     // então o original não sobe na hora — usa o blob: local (`src`) no checkout.
-    const sourceOf = (el) => el.originalImageUrl || (client && el.src?.startsWith('blob:') ? el.src : null);
-    const imageElements = (item.elements || []).filter((el) => el.type === 'image' && sourceOf(el));
+    // Ordem de preferência: original já no servidor → arquivo original local →
+    // versão reduzida usada no editor (se o original não abrir mais).
+    const localSources = (el) => (client ? [el.originalBlobUrl, el.src].filter((u) => u?.startsWith('blob:')) : []);
+    const sourcesOf = (el) => [el.originalImageUrl, ...localSources(el)].filter(Boolean);
+    const imageElements = (item.elements || []).filter((el) => el.type === 'image' && sourcesOf(el).length > 0);
     if (imageElements.length > 0) {
       const zip = new JSZip();
       await Promise.all(
         imageElements.map(async (el, index) => {
-          const blob = await (await fetch(sourceOf(el))).blob();
+          let blob = null;
+          for (const url of sourcesOf(el)) {
+            try {
+              blob = await (await fetch(url)).blob();
+              break;
+            } catch { /* tenta a próxima */ }
+          }
+          if (!blob) return;
           const extension = el.originalImageUrl
             ? el.originalImageUrl.split('.').pop().split('?')[0] || 'png'
             : (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
           zip.file(`imagem-${index + 1}.${extension}`, blob);
         })
       );
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const { url } = await uploadOrderOriginalsZip(zipBlob, client);
-      zipUrl = url;
+      if (Object.keys(zip.files).length > 0) {
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const { url } = await uploadOrderOriginalsZip(zipBlob, client);
+        zipUrl = url;
+      }
     }
   } catch (err) {
     console.error('Error building order originals zip:', err);

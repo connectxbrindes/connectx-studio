@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../../store/useStore';
 import { uploadOrderOriginalImage } from '../../../lib/api';
+import { prepareUploadedImage } from '../../../utils/prepareImage';
 import Button from '../../ui/Button';
 import InfoHint from '../../ui/InfoHint';
 import { fetchStudioCollections } from '../../../lib/collectionsApi';
@@ -48,19 +49,30 @@ export default function Toolbar() {
     img.src = image.url;
   });
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const src = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      // Mede a proporção REAL (largura/altura) do container de edição na hora,
+    // Foto grande de celular é reduzida (o iPhone não desenha fotos enormes na
+    // prévia do pedido). Ver utils/prepareImage.js.
+    let prepared;
+    try {
+      prepared = await prepareUploadedImage(file);
+    } catch {
+      window.alert('Não foi possível abrir esta imagem. Envie a foto em JPG ou PNG (no celular, tire um print da foto e envie o print).');
+      return;
+    }
+    // Mede a proporção REAL (largura/altura) do container de edição na hora,
       // pra a caixa da imagem nascer no formato certo (sem esticar). Térmicos
       // não têm proporção fixa (w-full), então precisa medir.
       const canvasEl = document.querySelector('[data-tour="canvas"]');
       const rect = canvasEl?.getBoundingClientRect();
       const containerAspect = rect && rect.height > 0 ? rect.width / rect.height : null;
-      addImageElement(src, img.naturalWidth, img.naturalHeight, containerAspect);
+      addImageElement(prepared.src, prepared.width, prepared.height, containerAspect);
+      // Arquivo original (qualidade máxima) para o zip do pedido na loja.
+      if (prepared.originalSrc !== prepared.src) {
+        updateElement(useStore.getState().selectedElementId, { originalBlobUrl: prepared.originalSrc });
+      }
       // O blob: local (src) já basta pro canvas ao vivo — sobe o arquivo
       // original em paralelo, sem travar a edição, só pra guardar a versão
       // em qualidade máxima que vai no zip do pedido depois. Na prévia/teste
@@ -73,9 +85,6 @@ export default function Toolbar() {
       uploadOrderOriginalImage(file).then(({ url }) => {
         if (url) updateElement(newElementId, { originalImageUrl: url });
       });
-    };
-    img.src = src;
-    e.target.value = '';
   };
 
   return (
