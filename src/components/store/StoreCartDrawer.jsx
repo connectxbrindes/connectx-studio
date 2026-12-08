@@ -253,7 +253,13 @@ export default function StoreCartDrawer() {
       return;
     }
     setIsSubmitting(false);
-    setSuccess({ status: result.status, orderNumbers: result.order_numbers || [], total: Number(result.total || 0) });
+    setSuccess({
+      status: result.status,
+      orderNumbers: result.order_numbers || [],
+      total: Number(result.total || 0),
+      isPickup: delivery === 'pickup',
+      pickupName: delivery === 'pickup' ? pickupLocations.find((l) => l.id === pickupLocation)?.name || null : null,
+    });
   };
 
   const handleCheckout = () => {
@@ -274,10 +280,13 @@ export default function StoreCartDrawer() {
 
   const successMessage = () => {
     if (!success) return '';
+    const pickup = success.isPickup
+      ? ` Prazo para retirada: 2 dias úteis na unidade ${success.pickupName || 'que você escolheu'}.`
+      : '';
     if (success.status === 'free') {
-      return 'Seu brinde já foi para produção. Avisaremos pelo seu celular quando estiver pronto para retirada na loja.';
+      return `Seu brinde já foi para produção.${pickup} Avisaremos pelo seu celular quando estiver pronto para retirada.`;
     }
-    return `Total: ${formatCurrency(success.total)}. Nossa equipe vai entrar em contato pelo seu celular para combinar o pagamento.`;
+    return `Total: ${formatCurrency(success.total)}. Nossa equipe vai entrar em contato pelo seu celular para combinar o pagamento.${pickup}`;
   };
 
   return (
@@ -454,6 +463,10 @@ export default function StoreCartDrawer() {
                         </span>
                       </label>
                     ))}
+                    <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      <strong className="font-semibold">Prazo para retirada: 2 dias úteis</strong> na unidade que você selecionou.
+                      Avisaremos pelo seu celular quando o pedido estiver pronto.
+                    </p>
                   </fieldset>
                 )}
                 {SHOW_CORREIOS_DELIVERY && (
