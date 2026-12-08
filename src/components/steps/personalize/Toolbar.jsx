@@ -99,7 +99,7 @@ export default function Toolbar() {
           <Button variant="secondary" onClick={() => fileInputRef.current.click()}>
             + Imagem
           </Button>
-          <InfoHint label="Adicionar imagem" align="left" text="Envia uma foto ou logo do seu dispositivo. Depois arraste para posicionar e use os cantos para redimensionar sobre o produto." />
+          <InfoHint label="Adicionar imagem" align="left" text="Envia uma foto ou logo do seu dispositivo (JPG, PNG, WEBP ou GIF). Depois arraste para posicionar e use os cantos para redimensionar sobre o produto." />
         </>
       )}
       {allowCollections && (
@@ -109,6 +109,12 @@ export default function Toolbar() {
           </Button>
           <InfoHint label="Coleções" align="left" text="Artes prontas para aplicar no produto. Escolha uma e depois arraste e redimensione como quiser." />
         </>
+      )}
+      {allowImage && (
+        <p className="basis-full text-xs text-text-secondary">
+          Fotos aceitas: <strong className="font-semibold text-text-primary">JPG, PNG, WEBP ou GIF</strong>. Foto do iPhone em HEIC não abre?
+          Tire um print da foto e envie o print.
+        </p>
       )}
       {collectionsOpen && (
         <CollectionsModal collections={collections} onPick={pickCollectionImage} onClose={() => setCollectionsOpen(false)} />
