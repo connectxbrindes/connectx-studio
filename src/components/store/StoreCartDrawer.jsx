@@ -286,7 +286,7 @@ export default function StoreCartDrawer() {
     if (success.status === 'free') {
       return `Seu brinde já foi para produção.${pickup} Avisaremos pelo seu celular quando estiver pronto para retirada.`;
     }
-    return `Total: ${formatCurrency(success.total)}. Nossa equipe vai entrar em contato pelo seu celular para combinar o pagamento.${pickup}`;
+    return `Seu pedido já foi para produção. Total: ${formatCurrency(success.total)}. Nossa equipe vai entrar em contato pelo seu celular para combinar o pagamento.${pickup}`;
   };
 
   return (
