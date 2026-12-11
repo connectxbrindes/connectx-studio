@@ -30,6 +30,36 @@ const STATUS_FILTERS = [
   { value: 'all', label: 'Todos' },
 ];
 
+// Telefone do cliente: o contato vem como "telefone · e-mail" (loja) ou só o telefone.
+function customerPhone(o) {
+  const first = String(o.customer_contact || '').split('·')[0].trim();
+  let d = first.replace(/\D/g, '');
+  if (d.length < 10) return '';
+  if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : first;
+}
+
+function CustomerCell({ order }) {
+  const phone = customerPhone(order);
+  const digits = phone.replace(/\D/g, '');
+  return (
+    <>
+      {order.customer_name || '—'}
+      {phone && (
+        <a
+          href={`https://wa.me/55${digits}`}
+          target="_blank"
+          rel="noreferrer"
+          className="block whitespace-nowrap text-xs text-green-700 hover:underline"
+          title="Abrir conversa no WhatsApp"
+        >
+          {phone}
+        </a>
+      )}
+    </>
+  );
+}
+
 function formatDate(isoString) {
   return new Date(isoString).toLocaleDateString('pt-BR', {
     day: '2-digit',
@@ -123,6 +153,7 @@ export default function AdminOrders() {
       Qtd: o.quantity,
       Status: STATUS_LABELS[o.status] || o.status,
       Cliente: o.customer_name || '',
+      Telefone: customerPhone(o),
       Vendedor: o.seller_name || '',
       Unidade: o.reseller?.short_name || o.reseller?.contact_name || o.reseller_name || '',
       Retirada: o.pickup_location || '',
@@ -237,7 +268,7 @@ export default function AdminOrders() {
         </span>
       ),
     },
-    { key: 'customer_name', label: 'Cliente', render: (o) => o.customer_name },
+    { key: 'customer_name', label: 'Cliente', render: (o) => <CustomerCell order={o} /> },
     { key: 'seller_name', label: 'Vendedor', render: (o) => o.seller_name || <span className="text-text-secondary">—</span> },
     {
       key: 'reseller',
@@ -547,7 +578,7 @@ export default function AdminOrders() {
                         </td>
                         <td className="px-3 py-2 text-center">{o.quantity}</td>
                         <td className="px-3 py-2 text-text-secondary">{STATUS_LABELS[o.status] || o.status}</td>
-                        <td className="px-3 py-2 text-text-secondary">{o.customer_name || '—'}</td>
+                        <td className="px-3 py-2 text-text-secondary"><CustomerCell order={o} /></td>
                         <td className="px-3 py-2 text-text-secondary">{o.seller_name || '—'}</td>
                         <td className="px-3 py-2 text-text-secondary">
                           {o.reseller_name || '—'}

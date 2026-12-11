@@ -808,7 +808,7 @@ export async function fetchProductionReport(fromISO, toISO, status = 'completed'
     .from('orders')
     .select(`
       sequence_number, order_number, created_at, status_changed_at, quantity, line_total, status, cancel_reason,
-      customer_name, customer_note, seller_name, reseller_name, pickup_location,
+      customer_name, customer_contact, customer_note, seller_name, reseller_name, pickup_location,
       product:products ( name, category:categories ( id, name ), subcategory:subcategories ( category:categories ( id, name ) ) ),
       color:product_colors ( name ), size:product_sizes ( name ), model:brand_models ( name )
     `)
