@@ -38,6 +38,58 @@ function withStore(mode, run) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Fotos originais (qualidade máxima) guardadas no aparelho até o pedido ser
+// fechado. Só sobem pro servidor no checkout — assim quem desiste no meio não
+// deixa arquivo ocupando o armazenamento. A chave leva a data
+// ("original:<timestamp>:<id>") pra limpar as antigas sem abrir cada arquivo.
+// ---------------------------------------------------------------------------
+const ORIGINAL_PREFIX = 'original:';
+const ORIGINAL_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+/** Guarda o arquivo e devolve a chave na hora (a gravação segue em paralelo). */
+export function saveOriginal(file) {
+  const key = `${ORIGINAL_PREFIX}${Date.now()}:${crypto.randomUUID()}`;
+  withStore('readwrite', (store) => store.put(file, key)).catch((err) => {
+    console.warn('Não foi possível guardar a foto original no aparelho:', err);
+  });
+  return key;
+}
+
+export async function getOriginal(key) {
+  try {
+    return (await withStore('readonly', (store) => store.get(key))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteOriginals(keys) {
+  if (!keys.length) return;
+  try {
+    await withStore('readwrite', (store) => {
+      keys.forEach((key) => store.delete(key));
+    });
+  } catch {
+    /* ignora: a limpeza por idade remove depois */
+  }
+}
+
+/** Remove fotos com mais de 30 dias que não estão no carrinho salvo. */
+export async function purgeOldOriginals(cartName) {
+  try {
+    const keys = (await withStore('readonly', (store) => store.getAllKeys())) || [];
+    const old = keys.filter(
+      (key) => String(key).startsWith(ORIGINAL_PREFIX) && Date.now() - Number(String(key).split(':')[1]) > ORIGINAL_MAX_AGE
+    );
+    if (!old.length) return;
+    const cart = (await withStore('readonly', (store) => store.get(cartName))) || '';
+    await deleteOriginals(old.filter((key) => !cart.includes(key)));
+  } catch {
+    /* ignora */
+  }
+}
+
 export const idbStorage = {
   getItem: async (name) => {
     try {

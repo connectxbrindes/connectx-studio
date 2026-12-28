@@ -75,3 +75,30 @@ export async function prepareUploadedImage(file) {
   if (!blob) return { src: originalSrc, width: w0, height: h0, originalSrc };
   return { src: URL.createObjectURL(blob), width: w0, height: h0, originalSrc };
 }
+
+/**
+ * Comprime a prévia do pedido (só pra ver na tela; a impressão usa a arte e o
+ * zip). WebP onde o navegador gera; no Safari, que não gera WebP, sai JPEG.
+ */
+export async function compressPreview(png) {
+  const original = { blob: png, extension: 'png' };
+  const url = URL.createObjectURL(png);
+  try {
+    const img = await loadImg(url);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; // JPEG não tem transparência
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85));
+    if (blob?.type !== 'image/webp') blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob || blob.size >= png.size) return original;
+    return { blob, extension: blob.type === 'image/webp' ? 'webp' : 'jpg' };
+  } catch {
+    return original;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

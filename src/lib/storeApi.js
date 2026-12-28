@@ -1,5 +1,5 @@
 import { supabaseStore, supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
-import { buildOrderAssets } from './api';
+import { buildOrderAssets, releaseOrderAssets } from './api';
 
 // ---------------------------------------------------------------------------
 // Loja virtual de varejo (/store) — sessão do cliente final (supabaseStore).
@@ -178,6 +178,7 @@ export async function submitStoreOrder(cartItems, { token, customer, delivery, a
   });
   if (error) return { error: 'Não foi possível enviar o pedido. Tente novamente.' };
   if (data?.error) return { error: data.error };
+  releaseOrderAssets(cartItems);
   return { error: null, result: data };
 }
 

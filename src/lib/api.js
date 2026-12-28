@@ -1,4 +1,6 @@
 import JSZip from 'jszip';
+import { compressPreview } from '../utils/prepareImage';
+import { deleteOriginals, getOriginal } from '../store/idbStorage';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
 import { products as mockProducts } from '../data/products';
 
@@ -452,10 +454,9 @@ export async function uploadProductModel3D(file) {
 }
 
 // ---------------------------------------------------------------------------
-// Arquivos do pedido (bucket order-assets): imagem original em qualidade
-// máxima enviada pelo cliente no Studio, prévia composta gerada no Passo 4,
-// e o zip com os originais de todos os itens — tudo exibido em Pedidos.
-// (Sessão do Studio — quem sobe é a unidade logada.)
+// Arquivos do pedido (bucket order-assets): prévia composta gerada no Passo 4,
+// arte de impressão e o zip com as fotos originais de cada item — tudo
+// exibido em Pedidos. Só sobem quando o pedido é fechado.
 // ---------------------------------------------------------------------------
 
 // `client` = sessão que sobe o arquivo (Studio por padrão; a loja virtual
@@ -475,16 +476,9 @@ async function uploadOrderAsset(folder, blob, extension, client = supabase) {
   return { url: data.publicUrl, error: null };
 }
 
-/** Sobe o arquivo original (qualidade máxima) assim que o cliente escolhe a
- * imagem no Studio — roda em paralelo com a edição, sem travar o canvas. */
-export async function uploadOrderOriginalImage(file) {
-  const extension = file.name.split('.').pop() || 'png';
-  return uploadOrderAsset('originals', file, extension);
-}
-
-/** Sobe a prévia (PNG) composta pelo Studio, pra exibir no painel de Pedidos. */
-export async function uploadOrderPreview(blob, client) {
-  return uploadOrderAsset('previews', blob, 'png', client);
+/** Sobe a prévia composta pelo Studio, pra exibir no painel de Pedidos. */
+export async function uploadOrderPreview(blob, extension, client) {
+  return uploadOrderAsset('previews', blob, extension, client);
 }
 
 /** Sobe o zip com as imagens originais de um item do pedido. */
@@ -846,72 +840,90 @@ export async function cancelOrder(orderId, reason) {
   return { error };
 }
 
-/** Sobe a prévia do item (PNG já capturado no Passo 4) e monta+sobe um zip
- * com as imagens originais (qualidade máxima) de cada elemento de imagem —
- * pra aparecer completo no painel de Pedidos. Uma falha aqui não deve travar
- * o checkout, só deixa aquele campo vazio no pedido. */
+/** Foto original do elemento: a primeira fonte que abrir. */
+async function loadOriginal(el) {
+  const fromUrl = async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`original → ${res.status}`);
+    return res.blob();
+  };
+  // Ordem: já no servidor (coleções e carrinhos antigos) → guardado no
+  // aparelho → arquivo local desta sessão → versão reduzida do editor.
+  const sources = [
+    el.originalImageUrl && (() => fromUrl(el.originalImageUrl)),
+    el.originalKey && (() => getOriginal(el.originalKey)),
+    ...[el.originalBlobUrl, el.src].filter((u) => u?.startsWith('blob:')).map((u) => () => fromUrl(u)),
+  ].filter(Boolean);
+  for (const load of sources) {
+    try {
+      const blob = await load();
+      if (blob) return blob;
+    } catch { /* tenta a próxima */ }
+  }
+  return null;
+}
+
+const EXTENSION_BY_TYPE = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' };
+const extensionOf = (blob) =>
+  EXTENSION_BY_TYPE[blob.type] || (blob.type.startsWith('image/') && blob.type.slice(6)) || blob.name?.split('.').pop() || 'png';
+
+// O que já subiu de cada item do carrinho: se o pedido falhar e o cliente
+// tentar de novo, reaproveita em vez de subir outra cópia.
+const uploadedAssets = new Map();
+
+/** Sobe a prévia do item (capturada no Passo 4, comprimida aqui), a arte de
+ * impressão e um zip com as imagens originais (qualidade máxima) — pra
+ * aparecer completo no painel de Pedidos. Uma falha aqui não deve travar o
+ * checkout, só deixa aquele campo vazio no pedido. */
 export async function buildOrderAssets(item, client) {
-  let previewUrl = null;
-  let zipUrl = null;
-  let artUrl = null;
+  const done = uploadedAssets.get(item.id) || {};
+  if (item.id) uploadedAssets.set(item.id, done);
 
   try {
-    if (item.thumbnail) {
-      const previewBlob = await (await fetch(item.thumbnail)).blob();
-      const { url } = await uploadOrderPreview(previewBlob, client);
-      previewUrl = url;
+    if (item.thumbnail && !done.previewUrl) {
+      const { blob, extension } = await compressPreview(await (await fetch(item.thumbnail)).blob());
+      const { url } = await uploadOrderPreview(blob, extension, client);
+      done.previewUrl = url;
     }
   } catch (err) {
     console.error('Error uploading order preview:', err);
   }
 
   try {
-    if (item.artImage) {
+    if (item.artImage && !done.artUrl) {
       const artBlob = await (await fetch(item.artImage)).blob();
       const { url } = await uploadOrderArt(artBlob, client);
-      artUrl = url;
+      done.artUrl = url;
     }
   } catch (err) {
     console.error('Error uploading order art:', err);
   }
 
   try {
-    // Na loja virtual o cliente ainda não está logado enquanto personaliza,
-    // então o original não sobe na hora — usa o blob: local (`src`) no checkout.
-    // Ordem de preferência: original já no servidor → arquivo original local →
-    // versão reduzida usada no editor (se o original não abrir mais).
-    const localSources = (el) => (client ? [el.originalBlobUrl, el.src].filter((u) => u?.startsWith('blob:')) : []);
-    const sourcesOf = (el) => [el.originalImageUrl, ...localSources(el)].filter(Boolean);
-    const imageElements = (item.elements || []).filter((el) => el.type === 'image' && sourcesOf(el).length > 0);
-    if (imageElements.length > 0) {
+    const imageElements = (item.elements || []).filter((el) => el.type === 'image');
+    if (imageElements.length > 0 && !done.zipUrl) {
       const zip = new JSZip();
-      await Promise.all(
-        imageElements.map(async (el, index) => {
-          let blob = null;
-          for (const url of sourcesOf(el)) {
-            try {
-              blob = await (await fetch(url)).blob();
-              break;
-            } catch { /* tenta a próxima */ }
-          }
-          if (!blob) return;
-          const extension = el.originalImageUrl
-            ? el.originalImageUrl.split('.').pop().split('?')[0] || 'png'
-            : (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-          zip.file(`imagem-${index + 1}.${extension}`, blob);
-        })
-      );
+      const blobs = await Promise.all(imageElements.map(loadOriginal));
+      blobs.forEach((blob, index) => {
+        if (blob) zip.file(`imagem-${index + 1}.${extensionOf(blob)}`, blob);
+      });
       if (Object.keys(zip.files).length > 0) {
         const zipBlob = await zip.generateAsync({ type: 'blob' });
         const { url } = await uploadOrderOriginalsZip(zipBlob, client);
-        zipUrl = url;
+        done.zipUrl = url;
       }
     }
   } catch (err) {
     console.error('Error building order originals zip:', err);
   }
 
-  return { previewUrl, zipUrl, artUrl };
+  return { previewUrl: done.previewUrl || null, zipUrl: done.zipUrl || null, artUrl: done.artUrl || null };
+}
+
+/** Pedido gravado: libera as fotos guardadas no aparelho. */
+export function releaseOrderAssets(cartItems) {
+  cartItems.forEach((item) => uploadedAssets.delete(item.id));
+  return deleteOriginals(cartItems.flatMap((item) => (item.elements || []).map((el) => el.originalKey).filter(Boolean)));
 }
 
 /** Grava um pedido por item do carrinho — chamado a partir do "Finalizar
@@ -953,5 +965,6 @@ export async function submitOrders(cartItems, customer) {
   // estoque do modelo escolhido, atomicamente.
   const { error } = await supabase.rpc('place_order', { order_rows: rows });
   if (error) console.error('Error submitting orders:', error);
+  else releaseOrderAssets(cartItems);
   return { error, skipped: false };
 }

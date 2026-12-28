@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../../store/useStore';
-import { uploadOrderOriginalImage } from '../../../lib/api';
+import { saveOriginal } from '../../../store/idbStorage';
 import { prepareUploadedImage } from '../../../utils/prepareImage';
 import Button from '../../ui/Button';
 import InfoHint from '../../ui/InfoHint';
@@ -73,18 +73,12 @@ export default function Toolbar() {
       if (prepared.originalSrc !== prepared.src) {
         updateElement(useStore.getState().selectedElementId, { originalBlobUrl: prepared.originalSrc });
       }
-      // O blob: local (src) já basta pro canvas ao vivo — sobe o arquivo
-      // original em paralelo, sem travar a edição, só pra guardar a versão
-      // em qualidade máxima que vai no zip do pedido depois. Na prévia/teste
-      // do painel não há pedido, então não sobe nada (evita arquivo órfão).
+      // O arquivo original (qualidade máxima) fica guardado no aparelho e só
+      // sobe quando o pedido é fechado, dentro do zip — subir na escolha da
+      // foto enchia o servidor com arquivos de quem desistia. Na prévia/teste
+      // do painel não há pedido, então não guarda nada.
       if (useStore.getState().previewMode) return;
-      // Loja virtual: cliente ainda anônimo (upload exige login) — o original
-      // sobe no checkout a partir do blob local.
-      if (useStore.getState().channel === 'store') return;
-      const newElementId = useStore.getState().selectedElementId;
-      uploadOrderOriginalImage(file).then(({ url }) => {
-        if (url) updateElement(newElementId, { originalImageUrl: url });
-      });
+      updateElement(useStore.getState().selectedElementId, { originalKey: saveOriginal(file) });
   };
 
   return (
