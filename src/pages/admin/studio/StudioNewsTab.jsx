@@ -3,7 +3,7 @@ import { Eye, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import { NewsModal } from '../../../components/layout/NewsPopup';
 import {
-  deleteNews, fetchAdminNews, localDay, removeNewsImage, saveNews, uploadNewsImage,
+  deleteNews, fetchAdminNews, isValidNewsLink, localDay, removeNewsImage, saveNews, uploadNewsImage,
 } from '../../../lib/newsApi';
 
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.jpg,.jpeg,.jfif,.png,.webp,.gif';
@@ -29,6 +29,7 @@ const blank = () => ({
   id: null,
   title: '',
   body: '',
+  linkUrl: '',
   imageUrl: '',
   storagePath: null,
   startDate: localDay(),
@@ -116,7 +117,8 @@ function NewsEditor({ initial, onSaved, onDeleted }) {
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMessage(''); };
 
   const datesOk = form.startDate && form.endDate && form.endDate >= form.startDate;
-  const canSave = datesOk && (form.title.trim() || form.imageUrl) && !saving && !uploading;
+  const linkOk = isValidNewsLink(form.linkUrl);
+  const canSave = datesOk && linkOk && (form.title.trim() || form.imageUrl) && !saving && !uploading;
 
   const upload = async (file) => {
     if (!file) return;
@@ -214,6 +216,19 @@ function NewsEditor({ initial, onSaved, onDeleted }) {
         <span className="text-xs font-normal text-text-secondary">Para destacar em negrito, coloque entre dois asteriscos: **assim**.</span>
       </label>
 
+      <label className="flex flex-col gap-1 text-sm font-semibold">
+        Link das artes (opcional)
+        <input
+          type="url"
+          value={form.linkUrl}
+          onChange={(e) => set({ linkUrl: e.target.value })}
+          placeholder="https://drive.google.com/…"
+          className={`rounded-md border px-3 py-2 font-normal outline-none focus:border-text-primary ${linkOk ? 'border-border' : 'border-red-400'}`}
+        />
+        <span className="text-xs font-normal text-text-secondary">Aparece só neste pop-up, como o botão “Abrir artes”.</span>
+        {!linkOk && <span className="text-xs font-normal text-red-600">Cole o endereço completo, começando com https://</span>}
+      </label>
+
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Exibir a partir de
@@ -229,7 +244,7 @@ function NewsEditor({ initial, onSaved, onDeleted }) {
       <div className="flex flex-col gap-2">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.showCollectionLinks} onChange={(e) => set({ showCollectionLinks: e.target.checked })} className="h-4 w-4" />
-          Mostrar os links de peças para redes sociais das coleções
+          Mostrar também os links de todas as coleções
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} className="h-4 w-4" />

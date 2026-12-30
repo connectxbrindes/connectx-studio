@@ -40,12 +40,23 @@ export function NewsModal({ news, onClose }) {
         <div className="flex flex-col gap-3 p-5 sm:p-6">
           {news.title && <h2 className="text-xl font-bold">{news.title}</h2>}
           {news.body && <RichText text={news.body} />}
-          {news.showCollectionLinks && promos.length > 0 && (
+          {(news.linkUrl || (news.showCollectionLinks && promos.length > 0)) && (
             <div className="flex flex-col gap-2 rounded-xl border border-accent/30 bg-accent/5 p-3">
               <p className="flex items-center gap-2 text-sm font-semibold">
                 <Megaphone className="h-4 w-4 text-accent" /> Peças para postar nas redes sociais
               </p>
-              {promos.map((c) => (
+              {news.linkUrl && (
+                <a
+                  href={news.linkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+                >
+                  <span>Abrir artes</span>
+                  <ExternalLink className="h-4 w-4 flex-shrink-0" />
+                </a>
+              )}
+              {news.showCollectionLinks && promos.map((c) => (
                 <a
                   key={c.id}
                   href={c.promoUrl}

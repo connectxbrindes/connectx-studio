@@ -4,10 +4,26 @@ import { supabase, supabaseAdmin } from './supabaseClient';
 
 const BUCKET = 'studio-collections'; // imagens na pasta news/
 
+// Link das artes do próprio pop-up: fica guardado no fim da legenda, como
+// "[Abrir artes](https://…)", e volta separado em `linkUrl`.
+const LINK_AT_END = /\s*\[Abrir artes\]\((https?:\/\/[^\s)]+)\)\s*$/;
+
+/** Link aceito: vazio ou endereço http(s) completo. */
+export function isValidNewsLink(url) {
+  const value = (url || '').trim();
+  return !value || /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(value);
+}
+
+const withLink = (body, url) => {
+  const link = (url || '').trim().replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return link ? `${body.trim()}\n\n[Abrir artes](${link})`.trim() : body.trim();
+};
+
 const toNews = (n) => ({
   id: n.id,
   title: n.title,
-  body: n.body,
+  body: (n.body || '').replace(LINK_AT_END, ''),
+  linkUrl: (n.body || '').match(LINK_AT_END)?.[1] || '',
   imageUrl: n.image_url || '',
   storagePath: n.storage_path || null,
   startDate: n.start_date,
@@ -56,7 +72,7 @@ export async function fetchAdminNews() {
 
 const toRow = (n) => ({
   title: n.title.trim(),
-  body: n.body.trim(),
+  body: withLink(n.body, n.linkUrl),
   image_url: n.imageUrl || null,
   storage_path: n.storagePath || null,
   start_date: n.startDate,
