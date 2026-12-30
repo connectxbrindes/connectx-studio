@@ -199,6 +199,12 @@ export default function AdminOrders() {
     ).values()
   ).sort((a, b) => a.name.localeCompare(b.name));
 
+  // Produtos que já tiveram pedido (copos, chaveiros, capas…). No mesmo filtro
+  // dos modelos: "product:<nome>" distingue do id de um modelo.
+  const productOptions = [...new Set(orders.map((o) => o.product?.name).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, 'pt-BR')
+  );
+
   // Todos os modelos cadastrados, rotulados "MARCA · Modelo".
   const modelOptions = [...allModels]
     .sort(
@@ -219,7 +225,7 @@ export default function AdminOrders() {
   const visibleOrders = orders
     .filter((o) => statusFilter === 'all' || o.status === statusFilter)
     .filter((o) => resellerFilter === 'all' || o.reseller_id === resellerFilter)
-    .filter((o) => modelFilter === 'all' || o.model?.id === modelFilter)
+    .filter((o) => modelFilter === 'all' || o.model?.id === modelFilter || `product:${o.product?.name}` === modelFilter)
     .filter((o) => !dateFromFilter || dateKeyLocal(dateFieldForFilter(o)) >= dateFromFilter)
     .filter((o) => !dateToFilter || dateKeyLocal(dateFieldForFilter(o)) <= dateToFilter);
 
@@ -393,15 +399,25 @@ export default function AdminOrders() {
 
           <select
             value={modelFilter}
+            aria-label="Filtrar por produto ou modelo"
             onChange={(e) => setModelFilter(e.target.value)}
             className="rounded-lg border border-border px-3 py-1.5 text-sm outline-none focus:border-text-primary"
           >
-            <option value="all">Todos os modelos</option>
-            {modelOptions.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
+            <option value="all">Todos os produtos e modelos</option>
+            <optgroup label="Produtos">
+              {productOptions.map((name) => (
+                <option key={name} value={`product:${name}`}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Modelos de celular">
+              {modelOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
 
           <div className="flex items-center gap-1">
